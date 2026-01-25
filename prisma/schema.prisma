@@ -1,0 +1,150 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String?
+  password      String?
+  image         String?
+  emailVerified DateTime?
+  accounts      Account[]
+  sessions      Session[]
+  meetings      Meeting[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model Meeting {
+  id          String       @id @default(cuid())
+  userId      String
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  meetingType String       @default("CUSTOM") // ONE_ON_ONE, TEAM, STANDUP, INTERVIEW, CUSTOMER, CUSTOM
+  startTime   DateTime
+  attendees   String       // JSON array stored as string
+  tags        String       @default("[]") // JSON array stored as string
+  audioPath   String?      // Path to audio file if uploaded
+  artifacts   Artifact[]
+  actionItems ActionItem[]
+  shareLinks  ShareLink[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([userId])
+  @@index([startTime])
+}
+
+model Artifact {
+  id        String   @id @default(cuid())
+  meetingId String
+  meeting   Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  type      String   // TRANSCRIPT, SUMMARY, DECISIONS, ACTIONS, RISKS, QUESTIONS, PRIVATE_NOTES, MINUTES
+  content   String   // JSON content stored as string
+  version   Int      @default(1)
+  createdAt DateTime @default(now())
+
+  @@index([meetingId])
+  @@index([type])
+}
+
+model ActionItem {
+  id              String   @id @default(cuid())
+  meetingId       String
+  meeting         Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  text            String
+  assignee        String?
+  dueDate         DateTime?
+  status          String   @default("OPEN") // OPEN, IN_PROGRESS, DONE
+  priority        String   @default("MEDIUM") // LOW, MEDIUM, HIGH
+  confidence      Float    @default(1.0)
+  sourceTimestamp String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([meetingId])
+  @@index([status])
+  @@index([assignee])
+}
+
+model ShareLink {
+  id                  String    @id @default(cuid())
+  meetingId           String
+  meeting             Meeting   @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  token               String    @unique
+  expiresAt           DateTime?
+  includePrivateNotes Boolean   @default(false)
+  createdAt           DateTime  @default(now())
+
+  @@index([token])
+  @@index([meetingId])
+}
+
+model Embedding {
+  id        String   @id @default(cuid())
+  meetingId String
+  chunkText String
+  embedding String   // JSON array of floats
+  createdAt DateTime @default(now())
+
+  @@index([meetingId])
+}
+
+// 1:1 Mode - Per-person profile for manager 1:1s
+model OneOnOneProfile {
+  id           String   @id @default(cuid())
+  userId       String
+  personKey    String   // Normalized identifier (lowercase email or name)
+  personName   String
+  personEmail  String?
+  privateNotes String   @default("") // Markdown private notes
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([userId, personKey])
+  @@index([userId])
+}
